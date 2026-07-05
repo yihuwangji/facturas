@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>科学城小精灵大冒险 · Hada en la Ciudad de las Artes y las Ciencias</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #04121f;
+    font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    touch-action: manipulation;
+  }
+  #stage { position: relative; width: 100vw; height: 100vh; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  #hud {
+    position: absolute; top: 14px; left: 0; right: 0;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    padding: 0 18px; pointer-events: none; color: #eaf6ff;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.55);
+  }
+  #hud .score { font-size: 26px; font-weight: 700; letter-spacing: 1px; }
+  #hud .best { font-size: 13px; opacity: 0.85; margin-top: 2px; }
+  #hud .zone {
+    font-size: 13px; opacity: 0.9; background: rgba(10,30,45,0.45);
+    padding: 6px 12px; border-radius: 20px; backdrop-filter: blur(2px);
+    border: 1px solid rgba(255,255,255,0.15);
+  }
+
+  .overlay {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 50% 40%, rgba(10,40,60,0.75), rgba(2,10,18,0.92));
+    color: #eaf6ff; text-align: center; flex-direction: column; gap: 16px; padding: 24px;
+  }
+  .overlay.hidden { display: none; }
+  .panel {
+    max-width: 420px; width: 100%;
+    background: rgba(8,28,44,0.7); border: 1px solid rgba(120,220,255,0.35);
+    border-radius: 20px; padding: 28px 24px; backdrop-filter: blur(6px);
+    box-shadow: 0 0 60px rgba(80,200,255,0.15);
+  }
+  .panel h1 {
+    font-size: 24px; margin: 0 0 6px; background: linear-gradient(90deg,#9be8ff,#ffe29b,#ffb3ec);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .panel h2 { font-size: 15px; font-weight: 400; opacity: 0.85; margin: 0 0 18px; }
+  .panel p { font-size: 13px; line-height: 1.7; opacity: 0.9; margin: 6px 0; text-align: left; }
+  .panel .tag { color: #9be8ff; font-weight: 600; }
+  .btn {
+    margin-top: 18px; display: inline-block; border: none; cursor: pointer;
+    background: linear-gradient(135deg, #6be0ff, #7ea8ff);
+    color: #052033; font-weight: 700; font-size: 16px;
+    padding: 12px 32px; border-radius: 999px; box-shadow: 0 8px 24px rgba(80,180,255,0.4);
+    transition: transform 0.15s ease;
+  }
+  .btn:active { transform: scale(0.95); }
+  .score-big { font-size: 46px; font-weight: 800; color: #ffe29b; margin: 4px 0; }
+  .stat-row { display: flex; justify-content: center; gap: 28px; margin: 10px 0 4px; font-size: 14px; }
+  .stat-row b { display: block; font-size: 20px; color: #9be8ff; }
+
+  #touchHint {
+    position: absolute; bottom: 18px; left: 0; right: 0; text-align: center;
+    color: rgba(230,246,255,0.55); font-size: 12px; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div>
+      <div class="score" id="scoreText">0</div>
+      <div class="best" id="bestText">最高分 0</div>
+    </div>
+    <div class="zone" id="zoneText">L'Hemisfèric</div>
+  </div>
+
+  <div id="touchHint">点击 / 按空格键 / ↑ 让小精灵振翅飞翔</div>
+
+  <div class="overlay" id="startOverlay">
+    <div class="panel">
+      <h1>科学城小精灵大冒险</h1>
+      <h2>Hada en la Ciudad de las Artes y las Ciencias · Valencia</h2>
+      <p>你变成了一只发光的小精灵,要飞越瓦伦西亚科学艺术城的地标建筑：
+        <span class="tag">L'Hemisfèric</span>(天文半球馆)、
+        <span class="tag">Museu de les Ciències</span>(科学博物馆的骨架拱廊)、
+        <span class="tag">L'Umbracle</span>(温室连拱)和
+        <span class="tag">L'Oceanogràfic</span>(海洋馆穹顶)。</p>
+      <p>穿过拱门间的缝隙,收集闪烁的橙花星光 ✦ 获得分数,撞到建筑结构就会跌落哦。</p>
+      <p>操作：<b>空格 / ↑ / 点击屏幕</b> = 振翅上飞,松开则受重力下落。</p>
+      <button class="btn" id="startBtn">开始飞行</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="overOverlay">
+    <div class="panel">
+      <h1>飞行结束</h1>
+      <div class="score-big" id="finalScore">0</div>
+      <div class="stat-row">
+        <div>最高分<b id="finalBest">0</b></div>
+        <div>飞越地标<b id="finalZone">L'Hemisfèric</b></div>
+      </div>
+      <p style="text-align:center">再来一次,飞得更远,看看能穿越到科学城的哪一处风景！</p>
+      <button class="btn" id="retryBtn">再次起飞</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var canvas = document.getElementById("game");
+  var ctx = canvas.getContext("2d");
+  var DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+  var W = 0, H = 0;
+  function resize() {
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  // ---------- constants ----------
+  var GRAVITY = 1500;        // px/s^2
+  var FLAP_IMPULSE = -430;   // px/s
+  var MAX_FALL = 620;
+  var BASE_SCROLL = 190;     // px/s
+  var FAIRY_X_RATIO = 0.28;
+  var FAIRY_RADIUS = 15;
+
+  var ZONES = [
+    { name: "L'Hemisfèric", sky: ["#0b2a44", "#2c6f8a", "#8fd8d0"], accent: "#bfeff0" },
+    { name: "Museu de les Ciències", sky: ["#0c2038", "#2a4f78", "#9fc9dc"], accent: "#e9f3ff" },
+    { name: "L'Umbracle", sky: ["#1a1a3a", "#4a3f7a", "#e7a6d0"], accent: "#ffd9ec" },
+    { name: "L'Oceanogràfic", sky: ["#031b2e", "#0b5e73", "#5fd6c8"], accent: "#bffff0" },
+    { name: "Pont de l'Assut de l'Or", sky: ["#241338", "#6a2f6b", "#ff9d6c"], accent: "#ffe1c4" }
+  ];
+  var zoneIndex = 0;
+
+  var best = 0;
+  try { best = parseInt(localStorage.getItem("valenciaFairyBest") || "0", 10) || 0; } catch (e) {}
+
+  var scoreText = document.getElementById("scoreText");
+  var bestText = document.getElementById("bestText");
+  var zoneText = document.getElementById("zoneText");
+  var startOverlay = document.getElementById("startOverlay");
+  var overOverlay = document.getElementById("overOverlay");
+  var finalScore = document.getElementById("finalScore");
+  var finalBest = document.getElementById("finalBest");
+  var finalZone = document.getElementById("finalZone");
+  bestText.textContent = "最高分 " + best;
+
+  // ---------- audio (tiny WebAudio blips, no assets) ----------
+  var actx = null;
+  function beep(freq, dur, type, vol) {
+    try {
+      if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+      var o = actx.createOscillator();
+      var g = actx.createGain();
+      o.type = type || "sine";
+      o.frequency.value = freq;
+      g.gain.value = vol || 0.06;
+      o.connect(g); g.connect(actx.destination);
+      var t = actx.currentTime;
+      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      o.start(t);
+      o.stop(t + dur);
+    } catch (e) {}
+  }
+
+  // ---------- state ----------
+  var state = "start"; // start | playing | over
+  var fairy, obstacles, particles, sparkles, scrollX, score, spawnTimer, gapSize, elapsed;
+
+  function reset() {
+    fairy = {
+      x: W * FAIRY_X_RATIO,
+      y: H * 0.45,
+      vy: 0,
+      wingPhase: 0,
+      tilt: 0
+    };
+    obstacles = [];
+    particles = [];
+    sparkles = [];
+    scrollX = 0;
+    score = 0;
+    spawnTimer = 0;
+    gapSize = Math.max(H * 0.34, 230);
+    elapsed = 0;
+    zoneIndex = 0;
+    scoreText.textContent = "0";
+    zoneText.textContent = ZONES[0].name;
+  }
+  reset();
+
+  function currentScroll() {
+    return BASE_SCROLL + Math.min(elapsed * 4.5, 140);
+  }
+
+  // ---------- obstacle generation ----------
+  // Obstacle = architectural "arch/rib" pair with a gap the fairy must pass through.
+  function spawnObstacle() {
+    var margin = 60;
+    var minGapY = margin + gapSize / 2;
+    var maxGapY = H - margin - gapSize / 2;
+    var gapY = minGapY + Math.random() * Math.max(1, (maxGapY - minGapY));
+    var width = 74 + Math.random() * 26;
+    var style = Math.floor(Math.random() * 3); // 0 rib-arch, 1 dome column, 2 mast/cable
+    obstacles.push({
+      x: W + width,
+      width: width,
+      gapY: gapY,
+      gapH: gapSize,
+      passed: false,
+      style: style,
+      hasOrb: Math.random() < 0.65
+    });
+  }
+
+  // ---------- collision ----------
+  function circleRectHit(cx, cy, r, rx, ry, rw, rh) {
+    var nx = Math.max(rx, Math.min(cx, rx + rw));
+    var ny = Math.max(ry, Math.min(cy, ry + rh));
+    var dx = cx - nx, dy = cy - ny;
+    return (dx * dx + dy * dy) < r * r;
+  }
+
+  // ---------- input ----------
+  function flap() {
+    if (state === "start") { startGame(); return; }
+    if (state === "over") return;
+    fairy.vy = FLAP_IMPULSE;
+    beep(720, 0.09, "sine", 0.05);
+    for (var i = 0; i < 6; i++) {
+      particles.push({
+        x: fairy.x - 6, y: fairy.y + 6,
+        vx: -80 - Math.random() * 60, vy: (Math.random() - 0.5) * 80,
+        life: 0.4 + Math.random() * 0.2, age: 0, r: 2 + Math.random() * 2,
+        color: "180,230,255"
+      });
+    }
+  }
+
+  window.addEventListener("keydown", function (e) {
+    if (e.code === "Space" || e.code === "ArrowUp") {
+      e.preventDefault();
+      flap();
+    }
+  }, { passive: false });
+
+  canvas.addEventListener("pointerdown", function (e) { e.preventDefault(); flap(); }, { passive: false });
+  document.getElementById("touchHint").addEventListener("pointerdown", flap);
+
+  document.getElementById("startBtn").addEventListener("click", startGame);
+  document.getElementById("retryBtn").addEventListener("click", startGame);
+
+  function startGame() {
+    reset();
+    state = "playing";
+    startOverlay.classList.add("hidden");
+    overOverlay.classList.add("hidden");
+  }
+
+  function gameOver() {
+    state = "over";
+    if (score > best) {
+      best = score;
+      try { localStorage.setItem("valenciaFairyBest", String(best)); } catch (e) {}
+    }
+    bestText.textContent = "最高分 " + best;
+    finalScore.textContent = score;
+    finalBest.textContent = best;
+    finalZone.textContent = ZONES[zoneIndex].name;
+    overOverlay.classList.remove("hidden");
+    beep(160, 0.35, "sawtooth", 0.08);
+  }
+
+  // ---------- update ----------
+  var lastT = performance.now();
+  function update(dt) {
+    elapsed += dt;
+    var scroll = currentScroll();
+    scrollX += scroll * dt;
+
+    // fairy physics
+    fairy.vy += GRAVITY * dt;
+    if (fairy.vy > MAX_FALL) fairy.vy = MAX_FALL;
+    fairy.y += fairy.vy * dt;
+    fairy.tilt = Math.max(-0.5, Math.min(0.9, fairy.vy / 500));
+    fairy.wingPhase += dt * (10 + Math.abs(fairy.vy) * 0.01);
+
+    if (fairy.y - FAIRY_RADIUS < 0) { fairy.y = FAIRY_RADIUS; fairy.vy = 0; }
+    if (fairy.y + FAIRY_RADIUS > H) { fairy.y = H - FAIRY_RADIUS; gameOver(); }
+
+    // trailing sparkle
+    if (Math.random() < 0.6) {
+      particles.push({
+        x: fairy.x - 10, y: fairy.y + (Math.random() - 0.5) * 6,
+        vx: -scroll * 0.4 - 20, vy: (Math.random() - 0.5) * 20,
+        life: 0.5, age: 0, r: 1.5 + Math.random() * 1.5, color: "255,235,190"
+      });
+    }
+
+    // spawn obstacles
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnObstacle();
+      var gapTarget = Math.max(H * 0.30, 210 - elapsed * 1.1);
+      gapSize = gapTarget;
+      spawnTimer = 1.35 + Math.random() * 0.5;
+    }
+
+    // move obstacles + collide
+    for (var i = obstacles.length - 1; i >= 0; i--) {
+      var o = obstacles[i];
+      o.x -= scroll * dt;
+
+      if (!o.passed && o.x + o.width < fairy.x) {
+        o.passed = true;
+        score += 1;
+        scoreText.textContent = String(score);
+        var newZone = Math.min(ZONES.length - 1, Math.floor(score / 8));
+        if (newZone !== zoneIndex) {
+          zoneIndex = newZone;
+          zoneText.textContent = ZONES[zoneIndex].name;
+        }
+      }
+
+      // collision against top/bottom "arch" rects
+      var topRect = { x: o.x, y: 0, w: o.width, h: o.gapY - o.gapH / 2 };
+      var botRect = { x: o.x, y: o.gapY + o.gapH / 2, w: o.width, h: H - (o.gapY + o.gapH / 2) };
+      if (circleRectHit(fairy.x, fairy.y, FAIRY_RADIUS * 0.8, topRect.x, topRect.y, topRect.w, topRect.h) ||
+          circleRectHit(fairy.x, fairy.y, FAIRY_RADIUS * 0.8, botRect.x, botRect.y, botRect.w, botRect.h)) {
+        gameOver();
+      }
+
+      // collectible orb in the gap
+      if (o.hasOrb && !o.orbTaken) {
+        var ox = o.x + o.width / 2, oy = o.gapY;
+        var dx = fairy.x - ox, dy = fairy.y - oy;
+        if (dx * dx + dy * dy < (FAIRY_RADIUS + 10) * (FAIRY_RADIUS + 10)) {
+          o.orbTaken = true;
+          score += 3;
+          scoreText.textContent = String(score);
+          beep(1100, 0.12, "triangle", 0.06);
+          for (var k = 0; k < 10; k++) {
+            particles.push({
+              x: ox, y: oy,
+              vx: (Math.random() - 0.5) * 160, vy: (Math.random() - 0.5) * 160,
+              life: 0.5, age: 0, r: 2 + Math.random() * 2, color: "255,210,120"
+            });
+          }
+        }
+      }
+
+      if (o.x + o.width < -5) obstacles.splice(i, 1);
+    }
+
+    // particles
+    for (var p = particles.length - 1; p >= 0; p--) {
+      var pt = particles[p];
+      pt.age += dt;
+      if (pt.age > pt.life) { particles.splice(p, 1); continue; }
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+    }
+  }
+
+  // ---------- drawing ----------
+  function lerpColor(a, b, t) {
+    var ah = parseInt(a.slice(1), 16), bh = parseInt(b.slice(1), 16);
+    var ar = (ah >> 16) & 255, ag = (ah >> 8) & 255, ab = ah & 255;
+    var br = (bh >> 16) & 255, bg = (bh >> 8) & 255, bb = bh & 255;
+    var r = Math.round(ar + (br - ar) * t);
+    var g = Math.round(ag + (bg - ag) * t);
+    var b2 = Math.round(ab + (bb - ab) * t);
+    return "rgb(" + r + "," + g + "," + b2 + ")";
+  }
+
+  function drawSky() {
+    var zone = ZONES[zoneIndex];
+    var next = ZONES[Math.min(ZONES.length - 1, zoneIndex + 1)];
+    var t = Math.min(1, (score % 8) / 8);
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, lerpColor(zone.sky[0], next.sky[0], t));
+    g.addColorStop(0.55, lerpColor(zone.sky[1], next.sky[1], t));
+    g.addColorStop(1, lerpColor(zone.sky[2], next.sky[2], t));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // sun / glow
+    ctx.save();
+    var gx = W * 0.78, gy = H * 0.22;
+    var rg = ctx.createRadialGradient(gx, gy, 0, gx, gy, 160);
+    rg.addColorStop(0, "rgba(255,244,214,0.55)");
+    rg.addColorStop(1, "rgba(255,244,214,0)");
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  // Parallax landmark silhouettes (stylised, not photographic) drawn with simple shapes.
+  function drawLandmarks() {
+    var baseY = H * 0.82;
+    var offset1 = -(scrollX * 0.25) % (W + 400);
+    var offset2 = -(scrollX * 0.45) % (W + 300);
+
+    ctx.save();
+    ctx.fillStyle = "rgba(230,245,255,0.10)";
+    for (var i = -1; i < 3; i++) {
+      var bx = offset1 + i * (W + 400);
+      // Hemisferic "eye" dome
+      ctx.beginPath();
+      ctx.ellipse(bx + 120, baseY - 40, 130, 55, 0, Math.PI, 0, true);
+      ctx.fill();
+      // reflecting arch ribs (Ciencies-like)
+      for (var r = 0; r < 6; r++) {
+        ctx.beginPath();
+        ctx.moveTo(bx + 320 + r * 34, baseY + 10);
+        ctx.quadraticCurveTo(bx + 320 + r * 34 + 17, baseY - 90, bx + 320 + r * 34 + 34, baseY + 10);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.fillStyle = "rgba(230,245,255,0.18)";
+    for (var j = -1; j < 3; j++) {
+      var cx = offset2 + j * (W + 300);
+      // Umbracle arches
+      for (var a = 0; a < 5; a++) {
+        ctx.beginPath();
+        ctx.arc(cx + 60 + a * 46, baseY + 20, 34, Math.PI, 0, false);
+        ctx.lineTo(cx + 60 + a * 46 + 34, baseY + 20);
+        ctx.lineTo(cx + 60 + a * 46 - 34, baseY + 20);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Oceanografic dome cluster
+      ctx.beginPath();
+      ctx.ellipse(cx + 430, baseY, 70, 34, 0, Math.PI, 0, true);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(cx + 500, baseY + 8, 46, 24, 0, Math.PI, 0, true);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // water reflection strip
+    var wg = ctx.createLinearGradient(0, H - 60, 0, H);
+    wg.addColorStop(0, "rgba(255,255,255,0.10)");
+    wg.addColorStop(1, "rgba(255,255,255,0.02)");
+    ctx.fillStyle = wg;
+    ctx.fillRect(0, H - 60, W, 60);
+  }
+
+  function drawObstacle(o) {
+    var accent = ZONES[zoneIndex].accent;
+    ctx.save();
+    ctx.fillStyle = "#eef8ff";
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2;
+
+    var topH = o.gapY - o.gapH / 2;
+    var botY = o.gapY + o.gapH / 2;
+    var botH = H - botY;
+
+    if (o.style === 0) {
+      // rib/arch style: rounded rectangle columns
+      roundRect(o.x, 0, o.width, topH, 16, true, true);
+      roundRect(o.x, botY, o.width, botH, 16, true, true);
+    } else if (o.style === 1) {
+      // dome-top column
+      ctx.beginPath();
+      ctx.moveTo(o.x, topH);
+      ctx.lineTo(o.x, o.width / 2);
+      ctx.arc(o.x + o.width / 2, o.width / 2, o.width / 2, Math.PI, 0, false);
+      ctx.lineTo(o.x + o.width, topH);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(o.x, botY);
+      ctx.lineTo(o.x, H - o.width / 2);
+      ctx.arc(o.x + o.width / 2, H - o.width / 2, o.width / 2, Math.PI, 0, true);
+      ctx.lineTo(o.x + o.width, botY);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else {
+      // mast/cable style (bridge inspired): thin column + cable lines
+      var cxm = o.x + o.width / 2;
+      roundRect(cxm - o.width * 0.22, 0, o.width * 0.44, topH, 10, true, true);
+      roundRect(cxm - o.width * 0.22, botY, o.width * 0.44, botH, 10, true, true);
+      ctx.strokeStyle = "rgba(255,255,255,0.5)";
+      ctx.lineWidth = 1.5;
+      for (var c = 0; c < 4; c++) {
+        ctx.beginPath();
+        ctx.moveTo(cxm, topH * (0.15 + c * 0.05));
+        ctx.lineTo(o.x + (c % 2 === 0 ? 6 : o.width - 6), topH);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    // collectible orb
+    if (o.hasOrb && !o.orbTaken) {
+      var ox = o.x + o.width / 2, oy = o.gapY;
+      var pulse = 4 + Math.sin(elapsed * 6 + o.x) * 1.5;
+      ctx.save();
+      ctx.shadowColor = "#ffd67a";
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = "#ffe9b0";
+      ctx.beginPath();
+      ctx.arc(ox, oy, 6 + pulse * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function roundRect(x, y, w, h, r, fill, stroke) {
+    if (h <= 0) return;
+    r = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+    if (fill) ctx.fill();
+    if (stroke) ctx.stroke();
+  }
+
+  function drawFairy() {
+    ctx.save();
+    ctx.translate(fairy.x, fairy.y);
+    ctx.rotate(fairy.tilt * 0.5);
+
+    // glow
+    ctx.shadowColor = "#bff0ff";
+    ctx.shadowBlur = 22;
+
+    // wings
+    var wingSpan = 16 + Math.sin(fairy.wingPhase) * 6;
+    ctx.fillStyle = "rgba(190,240,255,0.55)";
+    ctx.beginPath();
+    ctx.ellipse(-6, -wingSpan * 0.4, 12, wingSpan, Math.PI / 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(6, -wingSpan * 0.4, 12, wingSpan, -Math.PI / 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // body
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = "#fff3d6";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, FAIRY_RADIUS * 0.62, FAIRY_RADIUS, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // face hint
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#3a2b1a";
+    ctx.beginPath();
+    ctx.arc(-3, -2, 1.6, 0, Math.PI * 2);
+    ctx.arc(3, -2, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // little glow trail wand sparkle
+    ctx.fillStyle = "#ffd97a";
+    ctx.beginPath();
+    ctx.arc(0, FAIRY_RADIUS + 2, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawParticles() {
+    for (var i = 0; i < particles.length; i++) {
+      var p = particles[i];
+      var a = 1 - p.age / p.life;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, a);
+      ctx.fillStyle = "rgb(" + p.color + ")";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function render() {
+    drawSky();
+    drawLandmarks();
+    for (var i = 0; i < obstacles.length; i++) drawObstacle(obstacles[i]);
+    drawParticles();
+    drawFairy();
+  }
+
+  // ---------- main loop ----------
+  function loop(t) {
+    var dt = Math.min(0.033, (t - lastT) / 1000);
+    lastT = t;
+    if (state === "playing") update(dt);
+    else {
+      // idle drift animation on start/over screens
+      fairy.wingPhase += dt * 6;
+      fairy.y = H * 0.45 + Math.sin(t / 500) * 14;
+      scrollX += 40 * dt;
+    }
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
